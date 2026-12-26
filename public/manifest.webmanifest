@@ -1,0 +1,17 @@
+{
+  "name": "DabbaNote — Tiffin Tracker",
+  "short_name": "DabbaNote",
+  "description": "Minimalist daily tiffin delivery tracker, analytics, and monthly PDF billing.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#C8643C",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

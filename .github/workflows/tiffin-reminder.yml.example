@@ -1,0 +1,20 @@
+# Rename to `tiffin-reminder.yml` after pushing to GitHub.
+# Sends a FREE daily 9:30 PM IST (16:00 UTC) WhatsApp reminder via CallMeBot.
+# Add repository secrets:
+#   WA_PHONE  -> e.g. 919876543210
+#   WA_APIKEY -> key received from CallMeBot WhatsApp bot
+name: Daily Tiffin Reminder
+
+on:
+  schedule:
+    - cron: '0 16 * * *' # 9:30 PM IST every day
+  workflow_dispatch:
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send free WhatsApp check-in ping
+        run: |
+          MSG="Hey!%20Quick%209%3A30%20PM%20check%3A%20did%20you%20log%20today's%20tiffins%20on%20DabbaNote%3F"
+          curl -s "https://api.callmebot.com/whatsapp.php?phone=${{ secrets.WA_PHONE }}&apikey=${{ secrets.WA_APIKEY }}&text=$MSG"

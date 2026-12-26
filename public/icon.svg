@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="30" fill="#C8643C"/>
+  <!-- Handle arch -->
+  <path d="M46 40V31C46 25.477 50.477 21 56 21H72C77.523 21 82 25.477 82 31V40" stroke="#FAF7F2" stroke-width="6" stroke-linecap="round"/>
+  <!-- Top handle bar -->
+  <rect x="33" y="37" width="62" height="10" rx="5" fill="#FAF7F2"/>
+  <!-- Tier 1 -->
+  <rect x="30" y="51" width="68" height="18" rx="6" fill="#FAF7F2" fill-opacity="0.96"/>
+  <!-- Tier 2 -->
+  <rect x="30" y="73" width="68" height="18" rx="6" fill="#FAF7F2" fill-opacity="0.88"/>
+  <!-- Tier 3 -->
+  <rect x="30" y="95" width="68" height="14" rx="6" fill="#FAF7F2" fill-opacity="0.78"/>
+  <!-- Side clasps -->
+  <path d="M27 42V101" stroke="#FAF7F2" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M101 42V101" stroke="#FAF7F2" stroke-width="4.5" stroke-linecap="round"/>
+  <!-- Subtle steam check accent -->
+  <circle cx="88" cy="60" r="3" fill="#2F7D5B"/>
+</svg>
