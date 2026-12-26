@@ -1,0 +1,31 @@
+name: Daily 9:30 PM Tiffin Reminder
+
+on:
+  schedule:
+    # 16:00 UTC = 9:30 PM IST every single day (100% free on GitHub Actions)
+    - cron: '0 16 * * *'
+  workflow_dispatch:
+
+jobs:
+  send-whatsapp-reminder:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check secrets & send WhatsApp ping via CallMeBot
+        env:
+          WA_PHONE: ${{ secrets.WA_PHONE }}
+          WA_APIKEY: ${{ secrets.WA_APIKEY }}
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          if [ -z "$WA_PHONE" ] || [ -z "$WA_APIKEY" ]; then
+            echo "WA_PHONE or WA_APIKEY secret not configured yet. Skipping send."
+            exit 0
+          fi
+
+          LINK_TEXT=""
+          if [ -n "$APP_URL" ]; then
+            LINK_TEXT="%0AOpen%20app:%20$APP_URL"
+          fi
+
+          MSG="Hey!%20Quick%209%3A30%20PM%20check%20%E2%80%94%20did%20you%20log%20today's%20tiffins%20on%20DabbaNote%3F$LINK_TEXT"
+          RESPONSE=$(curl -s "https://api.callmebot.com/whatsapp.php?phone=${WA_PHONE}&apikey=${WA_APIKEY}&text=${MSG}")
+          echo "CallMeBot response: $RESPONSE"

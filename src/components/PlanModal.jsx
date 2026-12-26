@@ -12,24 +12,27 @@ export default function PlanModal({
   open,
   monthKey,
   existingCycle,
-  defaultPrices,
+  defaultMonthlyFee,
+  defaultExtraRate,
   currency,
   isNewCyclePrompt,
   onSave,
   onClose,
 }) {
   const [selectedMeals, setSelectedMeals] = useState(['breakfast', 'dinner']);
-  const [prices, setPrices] = useState(defaultPrices);
+  const [monthlyFee, setMonthlyFee] = useState(defaultMonthlyFee ?? 4500);
+  const [extraMealRate, setExtraMealRate] = useState(defaultExtraRate ?? 80);
   const [sundayOff, setSundayOff] = useState(false);
-  const [advancePaid, setAdvancePaid] = useState(0);
+  const [paidUpfront, setPaidUpfront] = useState(true);
 
   useEffect(() => {
     if (!open) return;
     setSelectedMeals(existingCycle?.planMeals || ['breakfast', 'dinner']);
-    setPrices({ ...(existingCycle?.prices || defaultPrices) });
+    setMonthlyFee(existingCycle?.monthlyFee ?? defaultMonthlyFee ?? 4500);
+    setExtraMealRate(existingCycle?.extraMealRate ?? defaultExtraRate ?? 80);
     setSundayOff(Boolean(existingCycle?.sundayOff));
-    setAdvancePaid(Number(existingCycle?.advancePaid || 0));
-  }, [open, existingCycle, defaultPrices, monthKey]);
+    setPaidUpfront(existingCycle?.paidUpfront ?? true);
+  }, [open, existingCycle, defaultMonthlyFee, defaultExtraRate, monthKey]);
 
   const toggleMeal = (mealKey) => {
     setSelectedMeals((prev) =>
@@ -49,15 +52,12 @@ export default function PlanModal({
     if (selectedMeals.length === 0) return;
     onSave(monthKey, {
       planMeals: ['breakfast', 'lunch', 'dinner'].filter((m) => selectedMeals.includes(m)),
-      prices: {
-        breakfast: Number(prices.breakfast) || 0,
-        lunch: Number(prices.lunch) || 0,
-        dinner: Number(prices.dinner) || 0,
-      },
+      monthlyFee: Number(monthlyFee) || 0,
+      extraMealRate: Number(extraMealRate) || 0,
       sundayOff,
-      advancePaid: Number(advancePaid) || 0,
+      paidUpfront,
       discount: Number(existingCycle?.discount || 0),
-      settled: Boolean(existingCycle?.settled),
+      manualCarryCredit: existingCycle?.manualCarryCredit,
     });
   };
 
@@ -88,10 +88,10 @@ export default function PlanModal({
                 <h2 id="plan-modal-title" className="modal-title">
                   {isNewCyclePrompt
                     ? `Choose plan for ${formatMonthTitle(monthKey)}`
-                    : `Monthly Plan — ${formatMonthTitle(monthKey)}`}
+                    : `Monthly Subscription — ${formatMonthTitle(monthKey)}`}
                 </h2>
                 <p className="modal-sub">
-                  Pick your expected meals for this month. You can still log any extra meal individually on any day.
+                  Set your upfront monthly fee. Any skipped tiffins automatically roll over as extra days & credit into next month.
                 </p>
               </div>
               <button className="icon-btn" onClick={onClose} aria-label="Close modal">
@@ -149,7 +149,7 @@ export default function PlanModal({
               <div className="form-label" style={{ marginBottom: 8 }}>
                 Or customize meals individually
               </div>
-              <div style={{ display: 'flex', gap: 8, marginBottom: 18, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
                 {MEALS.map((m) => {
                   const active = selectedMeals.includes(m.key);
                   return (
@@ -160,7 +160,7 @@ export default function PlanModal({
                       whileTap={{ scale: 0.94 }}
                       transition={springSnappy}
                       className={`toggle-chip ${active ? 'active-received' : ''}`}
-                      style={{ height: 38, padding: '0 16px', fontSize: '0.84rem' }}
+                      style={{ height: 36, padding: '0 15px', fontSize: '0.84rem' }}
                     >
                       {active && <Check size={14} strokeWidth={2.5} />}
                       {m.label}
@@ -169,60 +169,79 @@ export default function PlanModal({
                 })}
               </div>
 
-              <div className="form-label" style={{ marginBottom: 8 }}>
-                Rate per tiffin ({currency})
-              </div>
-              <div className="form-row-3" style={{ marginBottom: 16 }}>
-                {MEALS.map((m) => (
-                  <div className="form-group" key={m.key} style={{ marginBottom: 0 }}>
-                    <label
-                      htmlFor={`price-${m.key}`}
-                      style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 600 }}
-                    >
-                      {m.label}
-                    </label>
-                    <input
-                      id={`price-${m.key}`}
-                      type="number"
-                      min="0"
-                      step="1"
-                      className="form-input tabular-nums"
-                      value={prices[m.key]}
-                      onChange={(e) =>
-                        setPrices((p) => ({ ...p, [m.key]: e.target.value }))
-                      }
-                    />
-                  </div>
-                ))}
-              </div>
-
-              <div className="form-row" style={{ alignItems: 'center' }}>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label" htmlFor="plan-advance">
-                    Advance already paid ({currency})
+              <div className="form-row">
+                <div className="form-group">
+                  <label className="form-label" htmlFor="plan-monthly-fee">
+                    Monthly upfront fee ({currency})
                   </label>
                   <input
-                    id="plan-advance"
+                    id="plan-monthly-fee"
                     type="number"
                     min="0"
+                    step="10"
                     className="form-input tabular-nums"
-                    value={advancePaid}
-                    onChange={(e) => setAdvancePaid(e.target.value)}
+                    value={monthlyFee}
+                    onChange={(e) => setMonthlyFee(e.target.value)}
                   />
+                  <span className="form-hint">
+                    Effective per-meal rate is auto-calculated from plan days.
+                  </span>
                 </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="plan-extra-rate">
+                    Extra meal rate ({currency})
+                  </label>
+                  <input
+                    id="plan-extra-rate"
+                    type="number"
+                    min="0"
+                    step="1"
+                    className="form-input tabular-nums"
+                    value={extraMealRate}
+                    onChange={(e) => setExtraMealRate(e.target.value)}
+                  />
+                  <span className="form-hint">
+                    Leave 0 to use the effective monthly rate.
+                  </span>
+                </div>
+              </div>
+
+              <div className="form-row" style={{ marginTop: 4 }}>
                 <label
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: 9,
-                    padding: '11px 14px',
+                    padding: '10px 13px',
                     borderRadius: 'var(--radius-sm)',
                     border: '1px solid var(--border)',
                     background: 'var(--bg)',
-                    fontSize: '0.84rem',
+                    fontSize: '0.83rem',
                     fontWeight: 500,
                     cursor: 'pointer',
-                    marginTop: 22,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={paidUpfront}
+                    onChange={(e) => setPaidUpfront(e.target.checked)}
+                    style={{ accentColor: 'var(--received)', width: 16, height: 16 }}
+                  />
+                  Monthly fee paid upfront
+                </label>
+
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 9,
+                    padding: '10px 13px',
+                    borderRadius: 'var(--radius-sm)',
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg)',
+                    fontSize: '0.83rem',
+                    fontWeight: 500,
+                    cursor: 'pointer',
                   }}
                 >
                   <input

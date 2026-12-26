@@ -38,135 +38,134 @@ export default function LoginView({ auth, userName, onLogin }) {
   };
 
   return (
-    <main className="login-page">
-      <motion.div
-        key={shakeKey}
-        className="login-card"
-        initial={shakeKey === 0 ? { opacity: 0, y: 22, scale: 0.96 } : { x: 0 }}
-        animate={
-          shakeKey === 0
-            ? { opacity: 1, y: 0, scale: 1 }
-            : { x: [-9, 9, -6, 6, -3, 0] }
-        }
-        transition={shakeKey === 0 ? springGentle : { duration: 0.36 }}
-      >
-        <div className="login-hero">
-          <motion.div
-            className="login-emblem"
-            animate={{ y: [0, -4, 0] }}
-            transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
-          >
-            <TiffinLogo />
-          </motion.div>
-          <h1 className="login-title">DabbaNote</h1>
-          <p className="login-sub">
-            {userName ? `Welcome back, ${userName}. ` : ''}Log daily dabbas & settle up effortlessly.
-          </p>
-        </div>
-
-        <form onSubmit={handleSubmit} noValidate>
-          {error && (
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <main className="login-page" style={{ flex: 1, minHeight: 'auto' }}>
+        <motion.div
+          key={shakeKey}
+          className="login-card"
+          initial={shakeKey === 0 ? { opacity: 0, y: 22, scale: 0.96 } : { x: 0 }}
+          animate={
+            shakeKey === 0
+              ? { opacity: 1, y: 0, scale: 1 }
+              : { x: [-9, 9, -6, 6, -3, 0] }
+          }
+          transition={shakeKey === 0 ? springGentle : { duration: 0.36 }}
+        >
+          <div className="login-hero">
             <motion.div
-              className="login-error"
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={springSnappy}
-              role="alert"
+              className="login-emblem"
+              animate={{ y: [0, -4, 0] }}
+              transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
             >
-              {error}
+              <TiffinLogo />
             </motion.div>
-          )}
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="login-username">
-              Username
-            </label>
-            <input
-              id="login-username"
-              type="text"
-              className="form-input"
-              placeholder="Enter username"
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoFocus
-            />
+            <h1 className="login-title">DabbaNote</h1>
+            <p className="login-sub">
+              {userName ? `Welcome back, ${userName}. ` : ''}Log daily dabbas & track your monthly plan effortlessly.
+            </p>
           </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="login-password">
-              Password
-            </label>
-            <div style={{ position: 'relative' }}>
-              <input
-                id="login-password"
-                type={showPwd ? 'text' : 'password'}
-                className="form-input"
-                placeholder="Enter password"
-                autoComplete="current-password"
-                style={{ paddingRight: 42 }}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-              <button
-                type="button"
-                aria-label={showPwd ? 'Hide password' : 'Show password'}
-                onClick={() => setShowPwd((v) => !v)}
-                style={{
-                  position: 'absolute',
-                  right: 10,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  color: 'var(--text-muted)',
-                  padding: 4,
-                  display: 'grid',
-                  placeItems: 'center',
-                }}
+          <form onSubmit={handleSubmit} noValidate>
+            {error && (
+              <motion.div
+                className="login-error"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={springSnappy}
+                role="alert"
               >
-                {showPwd ? <EyeOff size={17} /> : <Eye size={17} />}
-              </button>
+                {error}
+              </motion.div>
+            )}
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="login-username">
+                Username
+              </label>
+              <input
+                id="login-username"
+                type="text"
+                className="form-input"
+                placeholder="Enter username"
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoFocus
+              />
             </div>
-          </div>
 
-          <label
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              fontSize: '0.84rem',
-              color: 'var(--text-secondary)',
-              marginBottom: 18,
-              cursor: 'pointer',
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={remember}
-              onChange={(e) => setRemember(e.target.checked)}
-              style={{ accentColor: 'var(--accent)', width: 15, height: 15 }}
-            />
-            Keep me signed in on this device
-          </label>
+            <div className="form-group">
+              <label className="form-label" htmlFor="login-password">
+                Password
+              </label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  id="login-password"
+                  type={showPwd ? 'text' : 'password'}
+                  className="form-input"
+                  placeholder="Enter password"
+                  autoComplete="current-password"
+                  style={{ paddingRight: 42 }}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  aria-label={showPwd ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPwd((v) => !v)}
+                  style={{
+                    position: 'absolute',
+                    right: 10,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    color: 'var(--text-muted)',
+                    padding: 4,
+                    display: 'grid',
+                    placeItems: 'center',
+                  }}
+                >
+                  {showPwd ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
+            </div>
 
-          <motion.button
-            type="submit"
-            className="btn btn-primary btn-lg btn-full"
-            whileHover={{ scale: 1.01 }}
-            whileTap={{ scale: 0.97 }}
-            transition={springSnappy}
-          >
-            Open Tracker
-            <ArrowRight size={17} />
-          </motion.button>
-        </form>
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                fontSize: '0.84rem',
+                color: 'var(--text-secondary)',
+                marginBottom: 18,
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+                style={{ accentColor: 'var(--accent)', width: 15, height: 15 }}
+              />
+              Keep me signed in on this device
+            </label>
 
-        <div className="login-hint">
-          Default login: <strong>{auth?.username || 'tiffin'}</strong> /{' '}
-          <strong>{auth?.password || 'dabba2026'}</strong>
-          <br />
-          <span style={{ opacity: 0.85 }}>You can change this anytime inside Settings.</span>
-        </div>
-      </motion.div>
-    </main>
+            <motion.button
+              type="submit"
+              className="btn btn-primary btn-lg btn-full"
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.97 }}
+              transition={springSnappy}
+            >
+              Open Tracker
+              <ArrowRight size={17} />
+            </motion.button>
+          </form>
+        </motion.div>
+      </main>
+
+      <footer className="app-footer">
+        made with <span className="heart" aria-label="love">♥️</span> by J
+      </footer>
+    </div>
   );
 }

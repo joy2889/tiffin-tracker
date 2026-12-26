@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Download, Upload, RotateCcw, LogOut } from 'lucide-react';
-import { MEALS } from '../data/store';
+import { X, Download, Upload, RotateCcw, LogOut, Cloud, HardDrive } from 'lucide-react';
 import { exportBackupJSON, importBackupJSON } from '../utils/exports';
+import { isFirebaseConfigured } from '../utils/firebase';
 import { backdropVariants, modalVariants, springSnappy } from '../utils/motion';
 
 export default function SettingsModal({
   open,
   state,
+  syncStatus,
   onSaveSettings,
   onResetDemo,
   onImportState,
@@ -28,11 +29,8 @@ export default function SettingsModal({
     e.preventDefault();
     onSaveSettings({
       ...form,
-      defaultPrices: {
-        breakfast: Number(form.defaultPrices.breakfast) || 0,
-        lunch: Number(form.defaultPrices.lunch) || 0,
-        dinner: Number(form.defaultPrices.dinner) || 0,
-      },
+      defaultMonthlyFee: Number(form.defaultMonthlyFee) || 0,
+      defaultExtraRate: Number(form.defaultExtraRate) || 0,
     });
     onNotify('Settings saved');
     onClose();
@@ -80,12 +78,44 @@ export default function SettingsModal({
                   Settings & Backup
                 </h2>
                 <p className="modal-sub">
-                  Vendor details, login credentials, default rates, and free local backups.
+                  Subscription defaults, vendor details, login, and cloud/local storage.
                 </p>
               </div>
               <button className="icon-btn" onClick={onClose} aria-label="Close modal">
                 <X size={19} />
               </button>
+            </div>
+
+            {/* Storage Status Indicator */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '10px 13px',
+                borderRadius: 'var(--radius-sm)',
+                border: `1px solid ${isFirebaseConfigured ? 'var(--received-border)' : 'var(--border)'}`,
+                background: isFirebaseConfigured ? 'var(--received-soft)' : 'var(--bg)',
+                fontSize: '0.82rem',
+                marginBottom: 16,
+              }}
+            >
+              {isFirebaseConfigured ? (
+                <Cloud size={17} style={{ color: 'var(--received)', flexShrink: 0 }} />
+              ) : (
+                <HardDrive size={17} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+              )}
+              <span>
+                {isFirebaseConfigured ? (
+                  <>
+                    <strong>Firebase Cloud Sync active</strong> ({syncStatus}). Changes sync in real time across devices.
+                  </>
+                ) : (
+                  <>
+                    <strong>Local Browser Storage mode</strong> — data stays on this device. Add free Firebase keys in Vercel to sync across phones.
+                  </>
+                )}
+              </span>
             </div>
 
             <form onSubmit={handleSubmit}>
@@ -159,33 +189,33 @@ export default function SettingsModal({
                 />
               </div>
 
-              <div className="form-label" style={{ marginBottom: 6 }}>
-                Default price per meal ({form.currency})
-              </div>
-              <div className="form-row-3" style={{ marginBottom: 16 }}>
-                {MEALS.map((m) => (
-                  <div className="form-group" key={m.key} style={{ marginBottom: 0 }}>
-                    <label
-                      htmlFor={`def-price-${m.key}`}
-                      style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}
-                    >
-                      {m.label}
-                    </label>
-                    <input
-                      id={`def-price-${m.key}`}
-                      type="number"
-                      min="0"
-                      className="form-input tabular-nums"
-                      value={form.defaultPrices[m.key]}
-                      onChange={(e) =>
-                        setForm((f) => ({
-                          ...f,
-                          defaultPrices: { ...f.defaultPrices, [m.key]: e.target.value },
-                        }))
-                      }
-                    />
-                  </div>
-                ))}
+              <div className="form-row">
+                <div className="form-group">
+                  <label className="form-label" htmlFor="set-monthly-fee">
+                    Default monthly fee ({form.currency})
+                  </label>
+                  <input
+                    id="set-monthly-fee"
+                    type="number"
+                    min="0"
+                    className="form-input tabular-nums"
+                    value={form.defaultMonthlyFee}
+                    onChange={(e) => setForm((f) => ({ ...f, defaultMonthlyFee: e.target.value }))}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="set-extra-rate">
+                    Default extra dabba rate ({form.currency})
+                  </label>
+                  <input
+                    id="set-extra-rate"
+                    type="number"
+                    min="0"
+                    className="form-input tabular-nums"
+                    value={form.defaultExtraRate}
+                    onChange={(e) => setForm((f) => ({ ...f, defaultExtraRate: e.target.value }))}
+                  />
+                </div>
               </div>
 
               <div className="form-row" style={{ paddingTop: 12, borderTop: '1px solid var(--border)' }}>
@@ -209,7 +239,7 @@ export default function SettingsModal({
                   </label>
                   <input
                     id="set-pass"
-                    type="text"
+                    type="password"
                     className="form-input"
                     value={form.auth.password}
                     onChange={(e) =>

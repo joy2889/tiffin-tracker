@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig, motion, AnimatePresence } from 'framer-motion';
 import {
   CalendarCheck2,
@@ -14,6 +14,7 @@ import {
   Sparkles,
   Check,
   Utensils,
+  Cloud,
 } from 'lucide-react';
 import {
   AUTH_KEY,
@@ -27,10 +28,16 @@ import {
   getTodayKey,
   getTodayUnmarkedMeals,
   loadState,
+  normalizeState,
   saveState,
   shiftMonthKey,
 } from './data/store';
 import { exportMonthlyPDF } from './utils/exports';
+import {
+  isFirebaseConfigured,
+  pushRemoteState,
+  subscribeRemoteState,
+} from './utils/firebase';
 import { pageVariants, springSnappy } from './utils/motion';
 import AnimatedNumber from './components/AnimatedNumber';
 import LoginView from './components/LoginView';
@@ -71,6 +78,10 @@ function isPastReminderTime(timeStr = '21:30') {
 
 export default function App() {
   const [state, setState] = useState(() => loadState());
+  const [syncStatus, setSyncStatus] = useState(isFirebaseConfigured ? 'syncing' : 'local');
+  const lastRemoteTimestampRef = useRef(0);
+  const skipNextPushRef = useRef(false);
+
   const [isAuthed, setIsAuthed] = useState(() => {
     try {
       return (
@@ -101,9 +112,7 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState('');
   const [nowTick, setNowTick] = useState(Date.now());
 
-  const showToast = (msg) => {
-    setToastMsg(msg);
-  };
+  const showToast = (msg) => setToastMsg(msg);
 
   useEffect(() => {
     if (!toastMsg) return;
@@ -111,9 +120,40 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toastMsg]);
 
-  // Persist state to localStorage
+  // Real-time Firebase Firestore subscription (active only when env vars are set)
+  useEffect(() => {
+    if (!isFirebaseConfigured) return undefined;
+    const unsub = subscribeRemoteState(
+      (remoteState, updatedAt) => {
+        if (updatedAt > lastRemoteTimestampRef.current) {
+          lastRemoteTimestampRef.current = updatedAt;
+          skipNextPushRef.current = true;
+          const normalized = normalizeState(remoteState);
+          saveState(normalized);
+          setState(normalized);
+        }
+      },
+      (status) => setSyncStatus(status)
+    );
+    return () => unsub?.();
+  }, []);
+
+  // Persist to localStorage & debounced push to Firebase Firestore
   useEffect(() => {
     saveState(state);
+    if (!isFirebaseConfigured) return undefined;
+    if (skipNextPushRef.current) {
+      skipNextPushRef.current = false;
+      return undefined;
+    }
+    const timer = setTimeout(async () => {
+      const ts = Date.now();
+      lastRemoteTimestampRef.current = ts;
+      setSyncStatus('syncing');
+      const ok = await pushRemoteState(state, ts);
+      setSyncStatus(ok ? 'synced' : 'error');
+    }, 550);
+    return () => clearTimeout(timer);
   }, [state]);
 
   // Apply light/dark theme
@@ -129,8 +169,8 @@ export default function App() {
 
   const currentCycle = state.cycles[monthKey];
   const stats = useMemo(
-    () => computeMonthStats(monthKey, currentCycle, state.entries),
-    [monthKey, currentCycle, state.entries]
+    () => computeMonthStats(monthKey, currentCycle, state.entries, state.cycles, state.settings),
+    [monthKey, currentCycle, state.entries, state.cycles, state.settings]
   );
 
   // Automatically prompt user to select a plan when entering an unconfigured month
@@ -141,7 +181,6 @@ export default function App() {
     }
   }, [isAuthed, monthKey, state.cycles]);
 
-  // Compute today's unmarked meals for 9:30 PM reminder banner
   const unmarkedToday = useMemo(
     () => getTodayUnmarkedMeals(state),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -152,7 +191,6 @@ export default function App() {
     unmarkedToday.length > 0 &&
     isPastReminderTime(state.settings.reminderTime);
 
-  // Auth handlers
   const handleLogin = (remember) => {
     setIsAuthed(true);
     try {
@@ -174,7 +212,6 @@ export default function App() {
     }
   };
 
-  // Month navigation
   const handleShiftMonth = (delta) => {
     const nextKey = shiftMonthKey(monthKey, delta);
     setMonthKey(nextKey);
@@ -186,7 +223,6 @@ export default function App() {
     }
   };
 
-  // Meal updates
   const handleSetMeal = (dateKey, mealKey, status) => {
     setState((prev) => {
       const existing = prev.entries[dateKey] || { meals: {}, reason: '', note: '' };
@@ -196,10 +232,7 @@ export default function App() {
           ...prev.entries,
           [dateKey]: {
             ...existing,
-            meals: {
-              ...existing.meals,
-              [mealKey]: status,
-            },
+            meals: { ...existing.meals, [mealKey]: status },
           },
         },
       };
@@ -284,11 +317,11 @@ export default function App() {
         [monthKey]: {
           ...(prev.cycles[monthKey] || {
             planMeals: ['breakfast', 'dinner'],
-            prices: prev.settings.defaultPrices,
+            monthlyFee: prev.settings.defaultMonthlyFee,
+            extraMealRate: prev.settings.defaultExtraRate,
             sundayOff: false,
-            advancePaid: 0,
+            paidUpfront: true,
             discount: 0,
-            settled: false,
           }),
           [field]: value,
         },
@@ -396,6 +429,16 @@ export default function App() {
             </nav>
 
             <div className="header-actions">
+              {isFirebaseConfigured && (
+                <span
+                  className={`sync-pill ${syncStatus}`}
+                  title="Real-time Firebase Cloud Sync"
+                >
+                  <Cloud size={12} />
+                  {syncStatus === 'syncing' ? 'Syncing' : syncStatus === 'synced' ? 'Synced' : 'Offline'}
+                </span>
+              )}
+
               <button
                 type="button"
                 className="icon-btn"
@@ -431,7 +474,7 @@ export default function App() {
         </header>
 
         {/* Main Workspace */}
-        <main className="app-main">
+        <main className="app-main" style={{ paddingBottom: 36 }}>
           {/* Month Cycle Header Bar */}
           <div className="cycle-bar">
             <div>
@@ -473,7 +516,7 @@ export default function App() {
                   <span className="cycle-subtext">Sundays off</span>
                 )}
                 <span className="cycle-subtext">
-                  • {stats.totalExpectedFullMonth} planned this month
+                  • {stats.totalExpectedFullMonth} planned meals
                 </span>
               </div>
             </div>
@@ -513,10 +556,7 @@ export default function App() {
                       Evening check-in ({state.settings.reminderTime})
                     </div>
                     <div className="reminder-text">
-                      Today’s{' '}
-                      <strong>
-                        {unmarkedToday.join(' & ')}
-                      </strong>{' '}
+                      Today’s <strong>{unmarkedToday.join(' & ')}</strong>{' '}
                       {unmarkedToday.length === 1 ? 'isn’t' : 'aren’t'} logged yet.
                     </div>
                   </div>
@@ -549,9 +589,7 @@ export default function App() {
                   <Sparkles size={17} />
                 </div>
                 <div>
-                  <div className="reminder-title">
-                    New month, fresh plan!
-                  </div>
+                  <div className="reminder-title">New month, fresh plan!</div>
                   <div className="reminder-text">
                     Pick whether {formatMonthTitle(monthKey)} is Breakfast & Dinner, Lunch & Dinner, or custom.
                   </div>
@@ -570,14 +608,16 @@ export default function App() {
             </motion.div>
           )}
 
-          {/* Monthly KPI Summary Strip */}
-          <section className="kpi-strip" aria-label="Monthly totals">
+          {/* Monthly Subscription KPI Summary Strip */}
+          <section className="kpi-strip" aria-label="Monthly subscription totals">
             <div className="kpi-card">
-              <div className="kpi-label">Expected (Plan)</div>
+              <div className="kpi-label">Monthly Fee</div>
               <div className="kpi-value">
-                <AnimatedNumber value={stats.totalExpectedFullMonth} />
+                <AnimatedNumber value={stats.monthlyFee} prefix={currency} />
               </div>
-              <div className="kpi-hint">{stats.activeDaysCount} active days</div>
+              <div className="kpi-hint">
+                {stats.paidUpfront ? 'Paid upfront' : 'Unpaid'} • ~{formatCurrency(stats.effectiveRate, currency)}/meal
+              </div>
             </div>
 
             <div className="kpi-card">
@@ -593,22 +633,22 @@ export default function App() {
             </div>
 
             <div className="kpi-card">
-              <div className="kpi-label">Skipped</div>
+              <div className="kpi-label">Skipped (Rollover)</div>
               <div className="kpi-value skipped">
                 <AnimatedNumber value={stats.totalSkipped} />
               </div>
               <div className="kpi-hint">
-                Saved {formatCurrency(stats.savedAmount, currency)}
+                +{stats.extensionLabel} ext. ({formatCurrency(stats.skippedCredit, currency)})
               </div>
             </div>
 
             <div className="kpi-card">
-              <div className="kpi-label">Net Payable</div>
-              <div className="kpi-value accent">
-                <AnimatedNumber value={stats.netPayable} prefix={currency} />
+              <div className="kpi-label">Next Due Date</div>
+              <div className="kpi-value accent" style={{ fontSize: '1.45rem', paddingTop: 4 }}>
+                {stats.nextDueDateLabel.replace(/ \d{4}$/, '')}
               </div>
               <div className="kpi-hint">
-                {currentCycle?.settled ? 'Marked paid' : 'Pending settlement'}
+                Est. renewal {formatCurrency(stats.nextCycleRenewalEstimate, currency)}
               </div>
             </div>
           </section>
@@ -627,6 +667,7 @@ export default function App() {
                 <TodayPanel
                   dateKey={selectedDateKey}
                   cycle={currentCycle}
+                  stats={stats}
                   entry={state.entries[selectedDateKey]}
                   currency={currency}
                   onSetMeal={handleSetMeal}
@@ -657,7 +698,7 @@ export default function App() {
                 animate="visible"
                 exit="exit"
               >
-                <AnalyticsView state={state} stats={stats} currency={currency} />
+                <AnalyticsView state={state} stats={stats} />
               </motion.div>
             )}
 
@@ -680,6 +721,11 @@ export default function App() {
             )}
           </AnimatePresence>
         </main>
+
+        {/* Footer Credit on Every Page */}
+        <footer className="app-footer">
+          made with <span className="heart" aria-label="love">♥️</span> by J
+        </footer>
 
         {/* Mobile Bottom Navigation */}
         <nav className="mobile-nav" aria-label="Mobile navigation">
@@ -705,7 +751,8 @@ export default function App() {
           open={planModalOpen}
           monthKey={monthKey}
           existingCycle={currentCycle}
-          defaultPrices={state.settings.defaultPrices}
+          defaultMonthlyFee={state.settings.defaultMonthlyFee}
+          defaultExtraRate={state.settings.defaultExtraRate}
           currency={currency}
           isNewCyclePrompt={isNewCyclePrompt}
           onSave={handleSavePlan}
@@ -733,6 +780,7 @@ export default function App() {
         <SettingsModal
           open={settingsOpen}
           state={state}
+          syncStatus={syncStatus}
           onSaveSettings={handleUpdateSettings}
           onImportState={(next) => setState(next)}
           onResetDemo={() => {

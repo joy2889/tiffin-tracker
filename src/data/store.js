@@ -1,12 +1,13 @@
-// DabbaNote Data Layer — 100% Free Client-Side Persistence (localStorage)
+// DabbaNote Data Layer — Monthly Subscription & Rollover Credit Model
+// Persists locally in localStorage + optional real-time free Firebase Firestore sync
 
-export const STORAGE_KEY = 'dabbanote_v1_state';
+export const STORAGE_KEY = 'dabbanote_v2_state';
 export const AUTH_KEY = 'dabbanote_v1_auth';
 
 export const MEALS = [
-  { key: 'breakfast', label: 'Breakfast', short: 'B', defaultPrice: 60 },
-  { key: 'lunch', label: 'Lunch', short: 'L', defaultPrice: 90 },
-  { key: 'dinner', label: 'Dinner', short: 'D', defaultPrice: 90 },
+  { key: 'breakfast', label: 'Breakfast', short: 'B' },
+  { key: 'lunch', label: 'Lunch', short: 'L' },
+  { key: 'dinner', label: 'Dinner', short: 'D' },
 ];
 
 export const PLAN_PRESETS = [
@@ -61,11 +62,8 @@ export const DEFAULT_SETTINGS = {
     username: 'tiffin',
     password: 'dabba2026',
   },
-  defaultPrices: {
-    breakfast: 60,
-    lunch: 90,
-    dinner: 90,
-  },
+  defaultMonthlyFee: 4500,
+  defaultExtraRate: 80,
 };
 
 export function pad2(n) {
@@ -116,6 +114,19 @@ export function formatCurrency(amount, symbol = '₹') {
   return `${symbol}${rounded.toLocaleString('en-IN')}`;
 }
 
+export function formatExtensionLabel(meals, mealsPerDay) {
+  if (!meals || meals <= 0 || !mealsPerDay) return '0 days';
+  const fullDays = Math.floor(meals / mealsPerDay);
+  const remMeals = meals % mealsPerDay;
+  if (fullDays > 0 && remMeals > 0) {
+    return `${fullDays}d + ${remMeals} meal${remMeals > 1 ? 's' : ''}`;
+  }
+  if (fullDays > 0) {
+    return `${fullDays} ${fullDays === 1 ? 'day' : 'days'}`;
+  }
+  return `${remMeals} meal${remMeals > 1 ? 's' : ''}`;
+}
+
 export function getPlanLabel(meals = []) {
   const sorted = ['breakfast', 'lunch', 'dinner'].filter((m) => meals.includes(m));
   const preset = PLAN_PRESETS.find(
@@ -138,7 +149,6 @@ export function getTodayKey() {
 export function createDemoState() {
   const entries = {};
 
-  // Helper to populate a deterministic realistic month
   const seedMonth = (year, monthIndex, maxDay, planMeals, skipSpec) => {
     for (let d = 1; d <= maxDay; d++) {
       const dateObj = new Date(year, monthIndex, d);
@@ -162,12 +172,10 @@ export function createDemoState() {
         }
       });
 
-      // Realistic occasional extra lunch
       if (daySkip?.extra) {
         meals[daySkip.extra] = 'received';
       }
 
-      // Sunday morning breakfast sometimes skipped naturally
       if (dow === 0 && planMeals.includes('breakfast') && !daySkip) {
         meals.breakfast = 'skipped';
         reason = 'Cooking at home';
@@ -177,7 +185,7 @@ export function createDemoState() {
     }
   };
 
-  // November 2026 — Breakfast & Dinner (complete month)
+  // November 2026 — Breakfast & Dinner (paid upfront ₹4,500)
   seedMonth(2026, 10, 30, ['breakfast', 'dinner'], {
     4: { meals: ['dinner'], reason: 'Ordered out', note: 'Team dinner' },
     7: { meals: 'all', reason: 'Out of town' },
@@ -189,7 +197,7 @@ export function createDemoState() {
     29: { meals: ['dinner'], reason: 'Ordered out' },
   });
 
-  // December 2026 — Breakfast & Dinner (logged up to Dec 25, Dec 26 left open for today!)
+  // December 2026 — Breakfast & Dinner (paid upfront ₹4,500, logged through Dec 25)
   seedMonth(2026, 11, 25, ['breakfast', 'dinner'], {
     3: { meals: ['dinner'], reason: 'Ordered out', note: 'Friday sushi' },
     5: { meals: [], extra: 'lunch', note: 'WFH extra lunch' },
@@ -207,19 +215,21 @@ export function createDemoState() {
     cycles: {
       '2026-11': {
         planMeals: ['breakfast', 'dinner'],
-        prices: { breakfast: 60, lunch: 90, dinner: 90 },
+        monthlyFee: 4500,
+        extraMealRate: 80,
         sundayOff: false,
-        advancePaid: 1000,
+        paidUpfront: true,
+        paidDate: '2026-11-01',
         discount: 0,
-        settled: true,
       },
       '2026-12': {
         planMeals: ['breakfast', 'dinner'],
-        prices: { breakfast: 60, lunch: 90, dinner: 90 },
+        monthlyFee: 4500,
+        extraMealRate: 80,
         sundayOff: false,
-        advancePaid: 0,
+        paidUpfront: true,
+        paidDate: '2026-12-01',
         discount: 0,
-        settled: false,
       },
       // '2027-01' intentionally omitted so switching to next month triggers the New Plan prompt!
     },
@@ -232,25 +242,25 @@ export function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createDemoState();
     const parsed = JSON.parse(raw);
-    return {
-      settings: {
-        ...DEFAULT_SETTINGS,
-        ...(parsed.settings || {}),
-        auth: {
-          ...DEFAULT_SETTINGS.auth,
-          ...(parsed.settings?.auth || {}),
-        },
-        defaultPrices: {
-          ...DEFAULT_SETTINGS.defaultPrices,
-          ...(parsed.settings?.defaultPrices || {}),
-        },
-      },
-      cycles: parsed.cycles || {},
-      entries: parsed.entries || {},
-    };
+    return normalizeState(parsed);
   } catch {
     return createDemoState();
   }
+}
+
+export function normalizeState(parsed) {
+  return {
+    settings: {
+      ...DEFAULT_SETTINGS,
+      ...(parsed?.settings || {}),
+      auth: {
+        ...DEFAULT_SETTINGS.auth,
+        ...(parsed?.settings?.auth || {}),
+      },
+    },
+    cycles: parsed?.cycles || {},
+    entries: parsed?.entries || {},
+  };
 }
 
 export function saveState(state) {
@@ -261,28 +271,22 @@ export function saveState(state) {
   }
 }
 
-export function createEmptyState() {
-  return {
-    settings: structuredClone(DEFAULT_SETTINGS),
-    cycles: {},
-    entries: {},
-  };
-}
-
 /**
- * Compute full monthly consolidation stats for a given monthKey.
+ * Compute base (single-month) stats without cross-month carry-forward recursion.
  */
-export function computeMonthStats(monthKey, cycle, entries) {
+function computeBaseMonth(monthKey, cycle, entries, defaultSettings = DEFAULT_SETTINGS) {
   const { year, monthIndex } = parseMonthKey(monthKey);
   const daysInMonth = getDaysInMonth(year, monthIndex);
   const planMeals = cycle?.planMeals || [];
-  const prices = cycle?.prices || DEFAULT_SETTINGS.defaultPrices;
+  const mealsPerDay = planMeals.length;
+  const monthlyFee = Number(cycle?.monthlyFee ?? defaultSettings.defaultMonthlyFee ?? 4500);
+  const extraMealRateRaw = Number(cycle?.extraMealRate ?? defaultSettings.defaultExtraRate ?? 0);
   const sundayOff = Boolean(cycle?.sundayOff);
 
   const byMeal = {
-    breakfast: { key: 'breakfast', label: 'Breakfast', inPlan: planMeals.includes('breakfast'), expected: 0, received: 0, skipped: 0, extras: 0, unmarked: 0, rate: Number(prices.breakfast || 0), subtotal: 0 },
-    lunch: { key: 'lunch', label: 'Lunch', inPlan: planMeals.includes('lunch'), expected: 0, received: 0, skipped: 0, extras: 0, unmarked: 0, rate: Number(prices.lunch || 0), subtotal: 0 },
-    dinner: { key: 'dinner', label: 'Dinner', inPlan: planMeals.includes('dinner'), expected: 0, received: 0, skipped: 0, extras: 0, unmarked: 0, rate: Number(prices.dinner || 0), subtotal: 0 },
+    breakfast: { key: 'breakfast', label: 'Breakfast', inPlan: planMeals.includes('breakfast'), expected: 0, received: 0, skipped: 0, extras: 0, unmarked: 0 },
+    lunch: { key: 'lunch', label: 'Lunch', inPlan: planMeals.includes('lunch'), expected: 0, received: 0, skipped: 0, extras: 0, unmarked: 0 },
+    dinner: { key: 'dinner', label: 'Dinner', inPlan: planMeals.includes('dinner'), expected: 0, received: 0, skipped: 0, extras: 0, unmarked: 0 },
   };
 
   const todayKey = getTodayKey();
@@ -324,7 +328,7 @@ export function computeMonthStats(monthKey, cycle, entries) {
     let dayHadSkip = false;
     let dayHadReceived = false;
     const dayMealStatuses = {};
-    let dayCost = 0;
+    let dayExtrasCount = 0;
 
     MEALS.forEach(({ key }) => {
       const inPlan = planMeals.includes(key);
@@ -343,10 +347,10 @@ export function computeMonthStats(monthKey, cycle, entries) {
         } else {
           byMeal[key].extras++;
           totalExtras++;
+          dayExtrasCount++;
           extraDetails.push({ dateKey, day: d, meal: key, note: entry.note });
         }
         totalReceived++;
-        dayCost += Number(prices[key] || 0);
         dayHadReceived = true;
         dowStats[dow].received++;
       } else if (status === 'skipped' && inPlan) {
@@ -390,22 +394,31 @@ export function computeMonthStats(monthKey, cycle, entries) {
       meals: dayMealStatuses,
       reason: entry.reason || '',
       note: entry.note || '',
-      cost: dayCost,
+      extrasCount: dayExtrasCount,
     });
   }
 
-  let grossAmount = 0;
-  let savedAmount = 0;
-  MEALS.forEach(({ key }) => {
-    const m = byMeal[key];
-    m.subtotal = (m.received + m.extras) * m.rate;
-    grossAmount += m.subtotal;
-    savedAmount += m.skipped * m.rate;
-  });
-
-  const advancePaid = Number(cycle?.advancePaid || 0);
+  const effectiveRate = totalExpectedFullMonth > 0 ? monthlyFee / totalExpectedFullMonth : 0;
+  const extraMealRate = extraMealRateRaw > 0 ? extraMealRateRaw : effectiveRate;
+  const skippedCredit = totalSkipped * effectiveRate;
+  const extraMealsCost = totalExtras * extraMealRate;
   const discount = Number(cycle?.discount || 0);
-  const netPayable = Math.max(0, grossAmount - advancePaid - discount);
+  const extendedDaysFloat = mealsPerDay > 0 ? totalSkipped / mealsPerDay : 0;
+  const extendedWholeDays = Math.ceil(extendedDaysFloat);
+
+  // Compute Next Payment Due Date (1st of next month + extended days from skipped meals)
+  const nextMonthStart = new Date(year, monthIndex + 1, 1);
+  const nextDueDateObj = new Date(year, monthIndex + 1, 1 + extendedWholeDays);
+  const nextDueDateLabel = nextDueDateObj.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  const baseRenewalDateLabel = nextMonthStart.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 
   const consistencyPct =
     totalExpectedToDate > 0
@@ -417,7 +430,13 @@ export function computeMonthStats(monthKey, cycle, entries) {
     daysInMonth,
     activeDaysCount,
     planMeals,
+    mealsPerDay,
     byMeal,
+    monthlyFee,
+    effectiveRate,
+    extraMealRate,
+    extraMealsCost,
+    discount,
     totalExpectedFullMonth,
     totalExpectedToDate,
     totalReceived,
@@ -425,11 +444,13 @@ export function computeMonthStats(monthKey, cycle, entries) {
     totalExtras,
     totalSkipped,
     totalUnmarked,
-    grossAmount,
-    savedAmount,
-    advancePaid,
-    discount,
-    netPayable,
+    skippedCredit,
+    extendedDaysFloat,
+    extendedWholeDays,
+    extensionLabel: formatExtensionLabel(totalSkipped, mealsPerDay),
+    nextDueDateLabel,
+    baseRenewalDateLabel,
+    paidUpfront: Boolean(cycle?.paidUpfront),
     consistencyPct: Math.min(100, Math.max(0, consistencyPct)),
     longestStreak,
     skippedDetails,
@@ -437,6 +458,52 @@ export function computeMonthStats(monthKey, cycle, entries) {
     dayRows,
     reasonCounts,
     dowStats,
+  };
+}
+
+/**
+ * Full monthly stats including carry-forward skip credit from the previous cycle.
+ */
+export function computeMonthStats(monthKey, cycle, entries, allCycles = {}, defaultSettings = DEFAULT_SETTINGS) {
+  const base = computeBaseMonth(monthKey, cycle, entries, defaultSettings);
+  const prevMonthKey = shiftMonthKey(monthKey, -1);
+  const prevCycle = allCycles?.[prevMonthKey];
+
+  let prevSkippedMeals = 0;
+  let prevCarryCredit = 0;
+  if (prevCycle) {
+    const prevBase = computeBaseMonth(prevMonthKey, prevCycle, entries, defaultSettings);
+    prevSkippedMeals = prevBase.totalSkipped;
+    prevCarryCredit = prevBase.skippedCredit;
+  }
+
+  // Allow manual override of carry-in credit if user entered one
+  const hasManualCarry = cycle?.manualCarryCredit !== undefined && cycle?.manualCarryCredit !== null && cycle?.manualCarryCredit !== '';
+  const carryInCredit = hasManualCarry ? Number(cycle.manualCarryCredit) : prevCarryCredit;
+  const carryInMeals = prevSkippedMeals;
+
+  // Next renewal estimate = (next month's fee or this month's fee) - this month's skip credit + unpaid extras - discount
+  const nextCycleRenewalEstimate = Math.max(
+    0,
+    base.monthlyFee + base.extraMealsCost - base.skippedCredit - base.discount
+  );
+
+  // Net due for THIS cycle if not yet paid upfront
+  const netDueThisCycle = Math.max(
+    0,
+    base.monthlyFee + base.extraMealsCost - carryInCredit - base.discount
+  );
+
+  return {
+    ...base,
+    prevMonthKey,
+    carryInMeals,
+    carryInCredit,
+    hasPrevCycle: Boolean(prevCycle),
+    netDueThisCycle,
+    nextCycleRenewalEstimate,
+    // Keep alias for KPI clarity: shows pending extras/due if paid upfront, else net due
+    payableNow: base.paidUpfront ? Math.max(0, base.extraMealsCost - base.discount) : netDueThisCycle,
   };
 }
 

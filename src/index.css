@@ -1608,3 +1608,53 @@ a {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================================
+   Footer Credit & Cloud Sync Badge
+   ============================================================================ */
+
+.app-footer {
+  text-align: center;
+  padding: 20px 16px 26px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  letter-spacing: 0.015em;
+}
+
+.app-footer .heart {
+  color: #C84B4B;
+  display: inline-block;
+  margin: 0 1px;
+}
+
+@media (max-width: 720px) {
+  .app-shell .app-footer {
+    padding-bottom: 88px;
+  }
+}
+
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+}
+
+.sync-pill.synced {
+  color: var(--received);
+  border-color: var(--received-border);
+  background: var(--received-soft);
+}
+
+.sync-pill.syncing {
+  color: var(--extra);
+  border-color: var(--extra-border);
+  background: var(--extra-soft);
+}
+

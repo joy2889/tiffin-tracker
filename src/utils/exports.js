@@ -28,7 +28,7 @@ export function exportMonthlyPDF({ stats, cycle, settings }) {
   doc.setTextColor(31, 27, 22);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(22);
-  doc.text('Monthly Tiffin Statement', margin, 48);
+  doc.text('Monthly Tiffin Subscription Report', margin, 48);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(11);
@@ -55,10 +55,10 @@ export function exportMonthlyPDF({ stats, cycle, settings }) {
   const cardGap = 10;
   const cardW = (pageWidth - margin * 2 - cardGap * 3) / 4;
   const cards = [
-    { label: 'EXPECTED (PLAN)', value: String(stats.totalExpectedFullMonth), color: [31, 27, 22] },
-    { label: 'ACTUALLY RECEIVED', value: String(stats.totalReceived), color: [47, 125, 91] },
-    { label: 'SKIPPED', value: String(stats.totalSkipped), color: [184, 77, 77] },
-    { label: 'NET PAYABLE', value: pdfMoney(stats.netPayable, currency), color: [200, 100, 60] },
+    { label: 'MONTHLY FEE', value: pdfMoney(stats.monthlyFee, currency), color: [31, 27, 22] },
+    { label: 'RECEIVED', value: `${stats.totalReceived} meals`, color: [47, 125, 91] },
+    { label: 'SKIPPED (ROLLOVER)', value: `${stats.totalSkipped} (${stats.extensionLabel})`, color: [184, 77, 77] },
+    { label: 'NEXT DUE DATE', value: stats.nextDueDateLabel, color: [200, 100, 60] },
   ];
 
   cards.forEach((c, i) => {
@@ -68,14 +68,14 @@ export function exportMonthlyPDF({ stats, cycle, settings }) {
     doc.roundedRect(x, cardTop, cardW, 56, 8, 8, 'FD');
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
+    doc.setFontSize(7.2);
     doc.setTextColor(140, 130, 117);
-    doc.text(c.label, x + 11, cardTop + 20);
+    doc.text(c.label, x + 10, cardTop + 20);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(15);
+    doc.setFontSize(12);
     doc.setTextColor(...c.color);
-    doc.text(c.value, x + 11, cardTop + 42);
+    doc.text(c.value, x + 10, cardTop + 42);
   });
 
   // Meal-wise Consolidation Table
@@ -89,25 +89,23 @@ export function exportMonthlyPDF({ stats, cycle, settings }) {
     return [
       `${m.label}${m.inPlan ? '' : ' (Extra)'}`,
       m.inPlan ? String(m.expected) : '—',
-      String(m.received + m.extras),
+      String(m.received),
       m.inPlan ? String(m.skipped) : '—',
-      pdfMoney(m.rate, currency),
-      pdfMoney(m.subtotal, currency),
+      m.extras > 0 ? `+${m.extras}` : '—',
     ];
   });
 
   autoTable(doc, {
     startY: 192,
     margin: { left: margin, right: margin },
-    head: [['Meal', 'Expected', 'Received', 'Skipped', 'Rate', 'Subtotal']],
+    head: [['Meal', 'Expected', 'Received', 'Skipped', 'Extras']],
     body: mealRows,
     foot: [[
       'Total',
       String(stats.totalExpectedFullMonth),
-      String(stats.totalReceived),
+      String(stats.totalPlanReceived),
       String(stats.totalSkipped),
-      '',
-      pdfMoney(stats.grossAmount, currency),
+      stats.totalExtras > 0 ? `+${stats.totalExtras}` : '—',
     ]],
     theme: 'plain',
     styles: {
@@ -133,28 +131,34 @@ export function exportMonthlyPDF({ stats, cycle, settings }) {
       2: { halign: 'right' },
       3: { halign: 'right' },
       4: { halign: 'right' },
-      5: { halign: 'right' },
     },
   });
 
-  // Adjustments note
+  // Rollover credit calculation block
   let curY = doc.lastAutoTable.finalY + 14;
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(93, 84, 74);
-  if (stats.advancePaid > 0 || stats.discount > 0) {
-    const parts = [];
-    if (stats.advancePaid > 0) parts.push(`Advance Paid: -${pdfMoney(stats.advancePaid, currency)}`);
-    if (stats.discount > 0) parts.push(`Adjustment/Discount: -${pdfMoney(stats.discount, currency)}`);
-    parts.push(`Final Balance Due: ${pdfMoney(stats.netPayable, currency)}`);
-    doc.text(parts.join('   |   '), margin, curY);
-    curY += 16;
+
+  const summaryLines = [
+    `Upfront Monthly Fee: ${pdfMoney(stats.monthlyFee, currency)}  (Effective: ${pdfMoney(stats.effectiveRate, currency)}/meal)`,
+    `Skip Credit Earned: -${pdfMoney(stats.skippedCredit, currency)}  (${stats.totalSkipped} skipped = ${stats.extensionLabel} extended next month)`,
+  ];
+  if (stats.totalExtras > 0) {
+    summaryLines.push(`Extra Meals Added: +${pdfMoney(stats.extraMealsCost, currency)}  (${stats.totalExtras} x ${pdfMoney(stats.extraMealRate, currency)})`);
+  }
+  if (stats.discount > 0) {
+    summaryLines.push(`Adjustment / Discount: -${pdfMoney(stats.discount, currency)}`);
+  }
+  summaryLines.push(`Next Payment Due Date: ${stats.nextDueDateLabel}  |  Estimated Next Renewal: ${pdfMoney(stats.nextCycleRenewalEstimate, currency)}`);
+  if (settings.vendorUpi) {
+    summaryLines.push(`Vendor UPI ID: ${settings.vendorUpi}`);
   }
 
-  if (settings.vendorUpi) {
-    doc.text(`UPI ID: ${settings.vendorUpi}`, margin, curY);
-    curY += 16;
-  }
+  summaryLines.forEach((line) => {
+    doc.text(line, margin, curY);
+    curY += 13;
+  });
 
   // Day-by-day Delivery Log
   doc.setFont('helvetica', 'bold');
@@ -173,14 +177,13 @@ export function exportMonthlyPDF({ stats, cycle, settings }) {
     labelStatus(row.meals.breakfast, stats.byMeal.breakfast.inPlan),
     labelStatus(row.meals.lunch, stats.byMeal.lunch.inPlan),
     labelStatus(row.meals.dinner, stats.byMeal.dinner.inPlan),
-    row.cost > 0 ? pdfMoney(row.cost, currency) : '—',
     [row.reason, row.note].filter(Boolean).join(' • ') || (row.isSundayOffDay ? 'Sunday off' : ''),
   ]);
 
   autoTable(doc, {
     startY: curY + 16,
     margin: { left: margin, right: margin },
-    head: [['Date', 'Breakfast', 'Lunch', 'Dinner', 'Amount', 'Notes']],
+    head: [['Date', 'Breakfast', 'Lunch', 'Dinner', 'Notes']],
     body: logRows,
     theme: 'grid',
     styles: {
@@ -213,9 +216,8 @@ export function exportMonthlyPDF({ stats, cycle, settings }) {
       }
     },
     columnStyles: {
-      0: { cellWidth: 68 },
-      4: { halign: 'right', cellWidth: 62 },
-      5: { cellWidth: 'auto' },
+      0: { cellWidth: 72 },
+      4: { cellWidth: 'auto' },
     },
   });
 
@@ -226,7 +228,7 @@ export function exportMonthlyPDF({ stats, cycle, settings }) {
     doc.setFontSize(8);
     doc.setTextColor(140, 130, 117);
     doc.text(
-      `Generated with DabbaNote • ${new Date().toLocaleDateString('en-IN')}`,
+      `DabbaNote • made with love by J • ${new Date().toLocaleDateString('en-IN')}`,
       margin,
       doc.internal.pageSize.getHeight() - 20
     );
@@ -247,13 +249,14 @@ export function buildWhatsAppSummary({ stats, cycle, settings }) {
   const planLabel = getPlanLabel(cycle?.planMeals || []);
 
   const lines = [
-    `*Tiffin Summary — ${monthTitle}*`,
+    `*Tiffin Subscription Summary — ${monthTitle}*`,
     `From: ${settings.userName || 'Customer'}`,
     `Plan: ${planLabel}`,
+    `Monthly Upfront Fee: ${currency}${Math.round(stats.monthlyFee).toLocaleString('en-IN')}`,
     ``,
     `• Expected (Plan): ${stats.totalExpectedFullMonth}`,
-    `• Actually Received: ${stats.totalReceived}${stats.totalExtras > 0 ? ` (incl. ${stats.totalExtras} extra)` : ''}`,
-    `• Skipped: ${stats.totalSkipped}`,
+    `• Received: ${stats.totalPlanReceived}${stats.totalExtras > 0 ? ` (+${stats.totalExtras} extra)` : ''}`,
+    `• Skipped: ${stats.totalSkipped} (Rollover: *${stats.extensionLabel}*)`,
   ];
 
   if (stats.skippedDetails.length > 0) {
@@ -269,25 +272,18 @@ export function buildWhatsAppSummary({ stats, cycle, settings }) {
   }
 
   lines.push(``);
-  lines.push(`*Bill Breakdown:*`);
-  MEALS.forEach(({ key }) => {
-    const m = stats.byMeal[key];
-    const total = m.received + m.extras;
-    if (total > 0) {
-      lines.push(`- ${m.label}: ${total} × ${currency}${m.rate} = ${currency}${m.subtotal.toLocaleString('en-IN')}`);
-    }
-  });
-
-  if (stats.advancePaid > 0) {
-    lines.push(`- Advance Paid: -${currency}${stats.advancePaid.toLocaleString('en-IN')}`);
+  lines.push(`*Rollover & Next Cycle:*`);
+  lines.push(`- Skip credit earned: -${currency}${Math.round(stats.skippedCredit).toLocaleString('en-IN')}`);
+  if (stats.totalExtras > 0) {
+    lines.push(`- Extra dabbas: +${currency}${Math.round(stats.extraMealsCost).toLocaleString('en-IN')}`);
   }
   if (stats.discount > 0) {
-    lines.push(`- Discount/Adj: -${currency}${stats.discount.toLocaleString('en-IN')}`);
+    lines.push(`- Adjustment: -${currency}${Math.round(stats.discount).toLocaleString('en-IN')}`);
   }
-
+  lines.push(`- *Next Payment Due Date:* ${stats.nextDueDateLabel}`);
+  lines.push(`- *Est. Next Renewal:* ${currency}${Math.round(stats.nextCycleRenewalEstimate).toLocaleString('en-IN')}`);
   lines.push(``);
-  lines.push(`*Net Payable: ${currency}${Math.round(stats.netPayable).toLocaleString('en-IN')}*`);
-  lines.push(`Please confirm so I can pay. Thank you!`);
+  lines.push(`Please confirm so we're aligned. Thank you!`);
 
   return lines.join('\n');
 }
@@ -300,10 +296,6 @@ export function openWhatsAppShare({ stats, cycle, settings }) {
   window.open(`${base}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
 }
 
-/**
- * Generates a FREE daily repeating .ics Calendar Alarm (default 21:30 / 9:30 PM)
- * Works on iOS, Android, Google Calendar, Apple Calendar — zero server cost forever!
- */
 export function downloadReminderICS(reminderTime = '21:30') {
   const [hh, mm] = (reminderTime || '21:30').split(':').map((n) => String(n).padStart(2, '0'));
   const now = new Date();
@@ -323,7 +315,7 @@ export function downloadReminderICS(reminderTime = '21:30') {
     `DTEND:${y}${m}${d}T${hh}${String(Math.min(59, Number(mm) + 10)).padStart(2, '0')}00`,
     'RRULE:FREQ=DAILY',
     'SUMMARY:Check off today’s tiffins on DabbaNote',
-    'DESCRIPTION:Quick 5-second check-in: mark breakfast, lunch, or dinner received/skipped so your monthly bill stays accurate.',
+    'DESCRIPTION:Quick 5-second check-in: mark breakfast, lunch, or dinner received/skipped so your monthly rollover stays accurate.',
     'BEGIN:VALARM',
     'TRIGGER:-PT0M',
     'ACTION:DISPLAY',

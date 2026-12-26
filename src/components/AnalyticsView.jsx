@@ -8,10 +8,9 @@ import {
   Tooltip,
   CartesianGrid,
 } from 'recharts';
-import { Flame, PiggyBank, TrendingUp } from 'lucide-react';
+import { Flame, CalendarPlus, TrendingUp } from 'lucide-react';
 import {
   computeMonthStats,
-  formatCurrency,
   formatMonthShort,
   MEALS,
 } from '../data/store';
@@ -60,17 +59,15 @@ function ChartTooltip({ active, payload, label }) {
   );
 }
 
-export default function AnalyticsView({ state, stats, currency }) {
-  // Build month-over-month trend from all configured cycles sorted chronologically
+export default function AnalyticsView({ state, stats }) {
   const sortedMonths = Object.keys(state.cycles).sort();
   const monthlyTrend = sortedMonths.map((mk) => {
-    const s = computeMonthStats(mk, state.cycles[mk], state.entries);
+    const s = computeMonthStats(mk, state.cycles[mk], state.entries, state.cycles, state.settings);
     return {
       month: formatMonthShort(mk),
       Received: s.totalReceived,
       Skipped: s.totalSkipped,
       Extras: s.totalExtras,
-      Spend: Math.round(s.grossAmount),
     };
   });
 
@@ -98,13 +95,11 @@ export default function AnalyticsView({ state, stats, currency }) {
 
         <motion.div className="insight-card" variants={staggerItem}>
           <div className="insight-icon accent">
-            <PiggyBank size={19} />
+            <CalendarPlus size={19} />
           </div>
           <div>
-            <div className="insight-label">Saved by Skipping</div>
-            <div className="insight-val tabular-nums">
-              {formatCurrency(stats.savedAmount, currency)}
-            </div>
+            <div className="insight-label">Days Extended Next Month</div>
+            <div className="insight-val tabular-nums">{stats.extensionLabel}</div>
           </div>
         </motion.div>
 

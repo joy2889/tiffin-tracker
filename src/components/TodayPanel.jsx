@@ -44,6 +44,7 @@ function formatDateHeading(dateKey) {
 export default function TodayPanel({
   dateKey,
   cycle,
+  stats,
   entry,
   currency,
   onSetMeal,
@@ -54,7 +55,6 @@ export default function TodayPanel({
   onResetToday,
 }) {
   const planMeals = cycle?.planMeals || [];
-  const prices = cycle?.prices || {};
   const mealsState = entry?.meals || {};
   const reason = entry?.reason || '';
   const note = entry?.note || '';
@@ -157,7 +157,9 @@ export default function TodayPanel({
                       ) : null}
                     </div>
                     <div className="meal-price">
-                      {formatCurrency(prices[meal.key] || meal.defaultPrice, currency)} per dabba
+                      {inPlan
+                        ? `Included (~${formatCurrency(stats.effectiveRate, currency)} credit/skip)`
+                        : `${formatCurrency(stats.extraMealRate, currency)} extra dabba`}
                     </div>
                   </div>
                 </div>
